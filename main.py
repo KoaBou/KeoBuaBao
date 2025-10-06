@@ -16,9 +16,9 @@ class GameChoice(Enum):
 @dataclass
 class GameConfig:
     """Cấu hình game"""
-    model_path: str = "models/simple_cnn_model_20251001_142124.tflite"
+    model_path: str = "models/transfered_model.keras"
     camera_index: int = 0
-    roi_size: Tuple[int, int] = (224, 224)  # Kích thước ROI cho model
+    roi_size: Tuple[int, int] = (150, 150)  # Kích thước ROI cho model
     confidence_threshold: float = 0.7
     countdown_time: int = 3
     result_display_time: int = 3
@@ -103,39 +103,30 @@ class GameModel:
     
     def __init__(self, model_path: str):
         self.model_path = model_path
-        self.interpreter = None
-        self.input_details = None
-        self.output_details = None
+        self.keras_model = None
         self.class_names = ["Rock", "Paper", "Scissors"]
         self.load_model()
     
     def load_model(self):
-        """Load TensorFlow Lite model"""
+        """Load Keras model"""
         try:
-            # Load TFLite model
-            self.interpreter = tf.lite.Interpreter(model_path=self.model_path)
-            self.interpreter.allocate_tensors()
-            
-            # Get input and output tensors
-            self.input_details = self.interpreter.get_input_details()
-            self.output_details = self.interpreter.get_output_details()
-            
-            print(f"TFLite model loaded successfully from {self.model_path}")
-            print(f"Input shape: {self.input_details[0]['shape']}")
-            print(f"Output shape: {self.output_details[0]['shape']}")
+            # Load Keras model
+            self.keras_model = tf.keras.models.load_model(self.model_path)
+            print(f"Keras model loaded successfully from {self.model_path}")
+            print(f"Input shape: {self.keras_model.input_shape}")
+            print(f"Output shape: {self.keras_model.output_shape}")
             
         except Exception as e:
-            print(f"Error loading TFLite model: {e}")
+            print(f"Error loading Keras model: {e}")
             # Tạo model demo nếu không load được
             self.create_demo_model()
     
     def create_demo_model(self):
         """Tạo model demo cho testing"""
         print("Creating demo Keras model for testing...")
-        self.interpreter = None
         # Tạo model Keras thông thường làm fallback
         self.keras_model = tf.keras.Sequential([
-            tf.keras.layers.Conv2D(32, 3, activation='relu', input_shape=(224, 224, 3)),
+            tf.keras.layers.Conv2D(32, 3, activation='relu', input_shape=(150, 150, 3)),
             tf.keras.layers.GlobalAveragePooling2D(),
             tf.keras.layers.Dense(3, activation='softmax')
         ])
@@ -146,11 +137,8 @@ class GameModel:
         Predict gesture từ ROI
         """
         try:
-            if self.interpreter is not None:
-                # Sử dụng TFLite interpreter
-                return self._predict_tflite(roi, confidence_threshold)
-            elif hasattr(self, 'keras_model'):
-                # Sử dụng Keras model làm fallback
+            if self.keras_model is not None:
+                # Sử dụng Keras model
                 return self._predict_keras(roi, confidence_threshold)
             else:
                 return None, 0.0
@@ -158,28 +146,6 @@ class GameModel:
         except Exception as e:
             print(f"Error in prediction: {e}")
             return None, 0.0
-    
-    def _predict_tflite(self, roi: np.ndarray, confidence_threshold: float) -> Tuple[Optional[str], float]:
-        """Predict using TFLite interpreter"""
-        # Preprocess image for TFLite
-        processed_roi = self.preprocess_image_tflite(roi)
-        
-        # Set input tensor
-        self.interpreter.set_tensor(self.input_details[0]['index'], processed_roi)
-        
-        # Run inference
-        self.interpreter.invoke()
-        
-        # Get output
-        predictions = self.interpreter.get_tensor(self.output_details[0]['index'])
-        
-        confidence = np.max(predictions)
-        predicted_class = np.argmax(predictions)
-        
-        if confidence >= confidence_threshold:
-            return self.class_names[predicted_class], float(confidence)
-        else:
-            return None, float(confidence)
     
     def _predict_keras(self, roi: np.ndarray, confidence_threshold: float) -> Tuple[Optional[str], float]:
         """Predict using Keras model (fallback)"""
@@ -196,31 +162,12 @@ class GameModel:
         else:
             return None, float(confidence)
     
-    def preprocess_image_tflite(self, image: np.ndarray) -> np.ndarray:
-        """Preprocess image cho TFLite model"""
-        # Resize to input size required by model
-        input_shape = self.input_details[0]['shape']
-        height, width = input_shape[1], input_shape[2]
-        
-        # Resize image
-        resized = cv2.resize(image, (width, height))
-        
-        # Check if model expects float32 or uint8
-        if self.input_details[0]['dtype'] == np.float32:
-            # Normalize to [0, 1]
-            processed = resized.astype(np.float32) / 255.0
-        else:
-            # Keep as uint8
-            processed = resized.astype(np.uint8)
-        
-        # Add batch dimension
-        processed = np.expand_dims(processed, axis=0)
-        return processed
-    
     def preprocess_image_keras(self, image: np.ndarray) -> np.ndarray:
         """Preprocess image cho Keras model"""
+        # Resize to input size (150x150 based on notebook)
+        resized = cv2.resize(image, (150, 150))
         # Normalize pixel values
-        processed = image.astype(np.float32) / 255.0
+        processed = resized.astype(np.float32) / 255.0
         # Add batch dimension
         processed = np.expand_dims(processed, axis=0)
         return processed
