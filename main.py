@@ -11,7 +11,7 @@ from utils import get_prediction, decide_winner, countdown_overlay, draw_with_ha
 @dataclass
 class GameConfig:
     """Configuration class for game parameters."""
-    model_path: str = "simple_cnn_model_20251001_150247.tflite"
+    model_path: str = "models/simple_cnn_model_20251001_150247.tflite"
     camera_index: int = 0
     max_num_hands: int = 2
     min_detection_confidence: float = 0.5
